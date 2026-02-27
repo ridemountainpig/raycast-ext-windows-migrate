@@ -187,6 +187,7 @@ export function updateShortcuts(projectPath: string): {
     success: boolean;
     message: string;
     updatedFiles: { path: string; changes: ShortcutMatch[] }[];
+    failedFiles?: string[];
 } {
     const filesWithShortcuts = scanDirectoryForShortcuts(projectPath);
 
@@ -199,13 +200,25 @@ export function updateShortcuts(projectPath: string): {
     }
 
     const updatedFiles: { path: string; changes: ShortcutMatch[] }[] = [];
+    const failedFiles: string[] = [];
 
     filesWithShortcuts.forEach((_, filePath) => {
         const result = updateShortcutsInFile(filePath);
         if (result.updated) {
             updatedFiles.push({ path: filePath, changes: result.changes });
+        } else {
+            failedFiles.push(filePath);
         }
     });
+
+    if (failedFiles.length > 0) {
+        return {
+            success: false,
+            message: `Failed to update ${failedFiles.length} file(s). Successfully updated ${updatedFiles.length} file(s).`,
+            updatedFiles,
+            failedFiles,
+        };
+    }
 
     if (updatedFiles.length === 0) {
         return {

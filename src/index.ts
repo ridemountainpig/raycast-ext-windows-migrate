@@ -183,6 +183,26 @@ async function main() {
 
     const shortcutResult = updateShortcuts(projectPath);
 
+    if (!shortcutResult.success) {
+        spinner5.fail(chalk.red(shortcutResult.message));
+        if (
+            shortcutResult.failedFiles &&
+            shortcutResult.failedFiles.length > 0
+        ) {
+            console.log(chalk.red("\nFailed to update the following files:"));
+            shortcutResult.failedFiles.forEach((file) => {
+                console.log(chalk.red(`  - ${file}`));
+            });
+        }
+        if (shortcutResult.updatedFiles.length > 0) {
+            console.log(chalk.yellow("\nSuccessfully updated files:"));
+            shortcutResult.updatedFiles.forEach((file) => {
+                console.log(chalk.yellow(`  - ${file.path}`));
+            });
+        }
+        process.exit(1);
+    }
+
     if (shortcutResult.updatedFiles.length > 0) {
         spinner5.succeed(chalk.green(shortcutResult.message));
         console.log(chalk.cyan("\nUpdated files:"));
@@ -196,7 +216,6 @@ async function main() {
                 );
             });
         });
-        console.log("");
     } else {
         spinner5.succeed(chalk.green(shortcutResult.message));
     }

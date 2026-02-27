@@ -31,8 +31,9 @@ The tool will automatically:
 2. Update all dependencies to the latest version
 3. Update ESLint configuration to the latest format
 4. Add Windows platform support to package.json
-5. Run `npx ray lint --fix`
-6. Run `npm run build`
+5. Update keyboard shortcuts to support Windows
+6. Run `npx ray lint --fix`
+7. Run `npm run build`
 
 ### Flags
 

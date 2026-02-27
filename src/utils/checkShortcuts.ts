@@ -7,7 +7,7 @@ import {
 } from "../constants/index.js";
 
 const SHORTCUT_PATTERN =
-    /shortcut\s*=\s*\{\s*\{\s*modifiers\s*:\s*\[([^\]]*)\]\s*,\s*key\s*:\s*["']([^"']+)["']\s*\}\s*\}/g;
+    /shortcut\s*=\s*\{\s*\{\s*(?:(?:modifiers\s*:\s*\[([^\]]*)\]\s*,?\s*key\s*:\s*["']([^"']+)["'])|(?:key\s*:\s*["']([^"']+)["']\s*,?\s*modifiers\s*:\s*\[([^\]]*)\]))\s*,?\s*\}\s*\}/g;
 
 const COMMON_SHORTCUT_PATTERN =
     /shortcut\s*=\s*\{?\s*Keyboard\.Shortcut\.Common\./;
@@ -60,8 +60,8 @@ function findShortcutsInFile(filePath: string): ShortcutMatch[] {
 
         while ((match = regex.exec(content)) !== null) {
             const fullMatch = match[0];
-            const modifiersStr = match[1] ?? "";
-            const key = match[2] ?? "";
+            const modifiersStr = match[1] ?? match[4] ?? "";
+            const key = match[2] ?? match[3] ?? "";
 
             // Skip if key is empty
             if (!key) {

@@ -10,6 +10,7 @@ const SHORTCUT_PATTERN =
     /shortcut\s*=\s*\{\s*\{\s*(?:(?:modifiers\s*:\s*\[([^\]]*)\]\s*,?\s*key\s*:\s*["']([^"']+)["'])|(?:key\s*:\s*["']([^"']+)["']\s*,?\s*modifiers\s*:\s*\[([^\]]*)\]))\s*,?\s*\}\s*\}/g;
 
 const MAC_SPECIFIC_MODIFIERS = ["cmd", "opt"];
+const SHORTCUT_FILE_EXTENSIONS = [".tsx", ".jsx"] as const;
 
 function convertModifierToWindows(modifier: string): string {
     switch (modifier) {
@@ -47,7 +48,87 @@ function generateCrossPlatformShortcut(
         }}`;
 }
 
-function findShortcutsInFile(filePath: string): ShortcutMatch[] {
+function isInsideStringOrComment(content: string, index: number): boolean {
+    let inSingleQuote = false;
+    let inDoubleQuote = false;
+    let inTemplate = false;
+    let inLineComment = false;
+    let inBlockComment = false;
+    let escaped = false;
+
+    for (let i = 0; i < index; i++) {
+        const char = content[i];
+        const next = content[i + 1];
+
+        if (inLineComment) {
+            if (char === "\n") inLineComment = false;
+            continue;
+        }
+
+        if (inBlockComment) {
+            if (char === "*" && next === "/") {
+                inBlockComment = false;
+                i++;
+            }
+            continue;
+        }
+
+        if (inSingleQuote || inDoubleQuote || inTemplate) {
+            if (escaped) {
+                escaped = false;
+                continue;
+            }
+            if (char === "\\") {
+                escaped = true;
+                continue;
+            }
+            if (inSingleQuote && char === "'") inSingleQuote = false;
+            if (inDoubleQuote && char === '"') inDoubleQuote = false;
+            if (inTemplate && char === "`") inTemplate = false;
+            continue;
+        }
+
+        if (char === "/" && next === "/") {
+            inLineComment = true;
+            i++;
+            continue;
+        }
+        if (char === "/" && next === "*") {
+            inBlockComment = true;
+            i++;
+            continue;
+        }
+
+        if (char === "'") inSingleQuote = true;
+        if (char === '"') inDoubleQuote = true;
+        if (char === "`") inTemplate = true;
+    }
+
+    return (
+        inSingleQuote ||
+        inDoubleQuote ||
+        inTemplate ||
+        inLineComment ||
+        inBlockComment
+    );
+}
+
+function isInJsxTagContext(content: string, index: number): boolean {
+    const before = content.slice(0, index);
+    const lastOpen = before.lastIndexOf("<");
+    const lastClose = before.lastIndexOf(">");
+
+    if (lastOpen === -1 || lastOpen < lastClose) {
+        return false;
+    }
+
+    return content.indexOf(">", index) !== -1;
+}
+
+function findShortcutsInFile(filePath: string): {
+    matches: ShortcutMatch[];
+    readFailed: boolean;
+} {
     try {
         const content = fs.readFileSync(filePath, "utf-8");
         const matches: ShortcutMatch[] = [];
@@ -56,6 +137,13 @@ function findShortcutsInFile(filePath: string): ShortcutMatch[] {
         const regex = new RegExp(SHORTCUT_PATTERN.source, "g");
 
         while ((match = regex.exec(content)) !== null) {
+            if (
+                isInsideStringOrComment(content, match.index) ||
+                !isInJsxTagContext(content, match.index)
+            ) {
+                continue;
+            }
+
             const fullMatch = match[0];
             const modifiersStr = match[1] ?? match[4] ?? "";
             const key = match[2] ?? match[3] ?? "";
@@ -83,12 +171,12 @@ function findShortcutsInFile(filePath: string): ShortcutMatch[] {
             }
         }
 
-        return matches;
+        return { matches, readFailed: false };
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : String(error);
         console.error(`Failed to read file: ${filePath}`, errorMessage);
-        return [];
+        return { matches: [], readFailed: true };
     }
 }
 
@@ -98,9 +186,10 @@ function updateShortcutsInFile(filePath: string): {
 } {
     try {
         let content = fs.readFileSync(filePath, "utf-8");
-        const matches = findShortcutsInFile(filePath);
+        const result = findShortcutsInFile(filePath);
+        const matches = result.matches;
 
-        if (matches.length === 0) {
+        if (result.readFailed || matches.length === 0) {
             return { updated: false, changes: [] };
         }
 
@@ -126,8 +215,9 @@ function updateShortcutsInFile(filePath: string): {
 function scanDirectoryForShortcuts(
     dir: string,
     extensions: readonly string[] = SUPPORTED_FILE_EXTENSIONS,
-): Map<string, ShortcutMatch[]> {
+): { filesWithShortcuts: Map<string, ShortcutMatch[]>; failedFiles: string[] } {
     const filesWithShortcuts = new Map<string, ShortcutMatch[]>();
+    const failedFiles = new Set<string>();
 
     function scan(currentDir: string): void {
         try {
@@ -147,9 +237,11 @@ function scanDirectoryForShortcuts(
                 } else if (entry.isFile()) {
                     const ext = path.extname(entry.name);
                     if (extensions.includes(ext)) {
-                        const matches = findShortcutsInFile(fullPath);
-                        if (matches.length > 0) {
-                            filesWithShortcuts.set(fullPath, matches);
+                        const result = findShortcutsInFile(fullPath);
+                        if (result.readFailed) {
+                            failedFiles.add(fullPath);
+                        } else if (result.matches.length > 0) {
+                            filesWithShortcuts.set(fullPath, result.matches);
                         }
                     }
                 }
@@ -161,15 +253,19 @@ function scanDirectoryForShortcuts(
                 `Failed to scan directory: ${currentDir}`,
                 errorMessage,
             );
+            failedFiles.add(currentDir);
         }
     }
 
     scan(dir);
-    return filesWithShortcuts;
+    return { filesWithShortcuts, failedFiles: Array.from(failedFiles) };
 }
 
 export function checkShortcuts(projectPath: string): ShortcutCheckResult {
-    const filesWithShortcuts = scanDirectoryForShortcuts(projectPath);
+    const { filesWithShortcuts } = scanDirectoryForShortcuts(
+        projectPath,
+        SHORTCUT_FILE_EXTENSIONS,
+    );
 
     const files: { path: string; shortcuts: ShortcutMatch[] }[] = [];
     filesWithShortcuts.forEach((shortcuts, filePath) => {
@@ -189,9 +285,10 @@ export function updateShortcuts(projectPath: string): {
     updatedFiles: { path: string; changes: ShortcutMatch[] }[];
     failedFiles?: string[];
 } {
-    const filesWithShortcuts = scanDirectoryForShortcuts(projectPath);
+    const { filesWithShortcuts, failedFiles: scanFailedFiles } =
+        scanDirectoryForShortcuts(projectPath, SHORTCUT_FILE_EXTENSIONS);
 
-    if (filesWithShortcuts.size === 0) {
+    if (filesWithShortcuts.size === 0 && scanFailedFiles.length === 0) {
         return {
             success: true,
             message: "No shortcuts found that need Windows support",
@@ -200,7 +297,7 @@ export function updateShortcuts(projectPath: string): {
     }
 
     const updatedFiles: { path: string; changes: ShortcutMatch[] }[] = [];
-    const failedFiles: string[] = [];
+    const failedFiles = [...scanFailedFiles];
 
     filesWithShortcuts.forEach((_, filePath) => {
         const result = updateShortcutsInFile(filePath);
@@ -214,7 +311,7 @@ export function updateShortcuts(projectPath: string): {
     if (failedFiles.length > 0) {
         return {
             success: false,
-            message: `Failed to update ${failedFiles.length} file(s). Successfully updated ${updatedFiles.length} file(s).`,
+            message: `Failed to process ${failedFiles.length} file(s). Successfully updated ${updatedFiles.length} file(s).`,
             updatedFiles,
             failedFiles,
         };

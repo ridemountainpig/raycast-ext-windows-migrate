@@ -9,9 +9,6 @@ import {
 const SHORTCUT_PATTERN =
     /shortcut\s*=\s*\{\s*\{\s*(?:(?:modifiers\s*:\s*\[([^\]]*)\]\s*,?\s*key\s*:\s*["']([^"']+)["'])|(?:key\s*:\s*["']([^"']+)["']\s*,?\s*modifiers\s*:\s*\[([^\]]*)\]))\s*,?\s*\}\s*\}/g;
 
-const COMMON_SHORTCUT_PATTERN =
-    /shortcut\s*=\s*\{?\s*Keyboard\.Shortcut\.Common\./;
-
 const MAC_SPECIFIC_MODIFIERS = ["cmd", "opt"];
 
 function convertModifierToWindows(modifier: string): string {
@@ -65,15 +62,6 @@ function findShortcutsInFile(filePath: string): ShortcutMatch[] {
 
             // Skip if key is empty
             if (!key) {
-                continue;
-            }
-
-            // Check context to skip Keyboard.Shortcut.Common patterns
-            const beforeMatch = content.substring(
-                Math.max(0, match.index - 50),
-                match.index,
-            );
-            if (COMMON_SHORTCUT_PATTERN.test(beforeMatch + fullMatch)) {
                 continue;
             }
 

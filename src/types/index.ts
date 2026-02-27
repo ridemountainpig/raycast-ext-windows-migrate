@@ -36,3 +36,16 @@ export interface ExecError extends Error {
     stderr?: string;
     code?: number;
 }
+
+export interface ShortcutMatch {
+    original: string;
+    modifiers: string[];
+    key: string;
+    lineNumber: number;
+}
+
+export interface ShortcutCheckResult {
+    hasShortcuts: boolean;
+    totalCount: number;
+    files: { path: string; shortcuts: ShortcutMatch[] }[];
+}

@@ -36,7 +36,7 @@ The tool will automatically:
 
 ### Flags
 
-```
+```bash
 -s, --skip-mac-check
     Skip the AppleScript and Mac-specific commands check.
     Use if you've already implemented cross-platform alternatives.

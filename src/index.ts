@@ -4,6 +4,7 @@ import { checkMacSpecificCode } from "./utils/checkMacSpecificCode.js";
 import { updateDependencies, runCommand } from "./utils/updateDependencies.js";
 import { updateEslintConfig } from "./utils/updateEslint.js";
 import { updatePackageJsonPlatforms } from "./utils/updatePackageJson.js";
+import { updateShortcuts } from "./utils/checkShortcuts.js";
 
 function showHelp() {
     console.log(
@@ -41,7 +42,10 @@ function showHelp() {
     console.log(
         chalk.gray("  4. Update package.json to add Windows platform support"),
     );
-    console.log(chalk.gray("  5. Run lint and build checks\n"));
+    console.log(
+        chalk.gray("  5. Update keyboard shortcuts to support Windows"),
+    );
+    console.log(chalk.gray("  6. Run lint and build checks\n"));
     process.exit(0);
 }
 
@@ -62,7 +66,7 @@ async function main() {
 
     // Step 1: Check AppleScript usage and Mac commands (optional)
     console.log(
-        chalk.bold("Step 1/6: Check AppleScript usage and Mac commands"),
+        chalk.bold("Step 1/7: Check AppleScript usage and Mac commands"),
     );
     if (!skipMacCheck) {
         const spinner1 = ora("Scanning project files...").start();
@@ -121,7 +125,7 @@ async function main() {
     }
 
     // Step 2: Update dependencies
-    console.log(chalk.bold("\nStep 2/6: Update dependencies"));
+    console.log(chalk.bold("\nStep 2/7: Update dependencies"));
     const spinner2 = ora("Running npm-check-updates...").start();
 
     const updateResult = await updateDependencies(projectPath);
@@ -140,7 +144,7 @@ async function main() {
     }
 
     // Step 3: Update ESLint configuration
-    console.log(chalk.bold("\nStep 3/6: Update ESLint configuration"));
+    console.log(chalk.bold("\nStep 3/7: Update ESLint configuration"));
     const spinner3 = ora("Updating ESLint configuration...").start();
 
     const eslintResult = updateEslintConfig(projectPath);
@@ -156,7 +160,7 @@ async function main() {
     });
 
     // Step 4: Update package.json platforms
-    console.log(chalk.bold("\nStep 4/6: Update package.json platforms"));
+    console.log(chalk.bold("\nStep 4/7: Update package.json platforms"));
     const spinner4 = ora("Updating platforms field...").start();
 
     const packageJsonResult = updatePackageJsonPlatforms(projectPath);
@@ -171,13 +175,39 @@ async function main() {
         console.log(chalk.gray(`  - ${packageJsonResult.action}`));
     }
 
-    // Step 5: Run ray lint --fix
-    console.log(chalk.bold("\nStep 5/6: Run ray lint --fix"));
-    const spinner5 = ora("Running Raycast lint...").start();
+    // Step 5: Update keyboard shortcuts for Windows support
+    console.log(
+        chalk.bold("\nStep 5/7: Update keyboard shortcuts for Windows support"),
+    );
+    const spinner5 = ora("Scanning for keyboard shortcuts...").start();
+
+    const shortcutResult = updateShortcuts(projectPath);
+
+    if (shortcutResult.updatedFiles.length > 0) {
+        spinner5.succeed(chalk.green(shortcutResult.message));
+        console.log(chalk.cyan("\nUpdated files:"));
+        shortcutResult.updatedFiles.forEach((file) => {
+            console.log(chalk.yellow(`  - ${file.path}`));
+            file.changes.forEach((change) => {
+                console.log(
+                    chalk.gray(
+                        `      Line ${change.lineNumber}: [${change.modifiers.join(", ")}] + ${change.key}`,
+                    ),
+                );
+            });
+        });
+        console.log("");
+    } else {
+        spinner5.succeed(chalk.green(shortcutResult.message));
+    }
+
+    // Step 6: Run ray lint --fix
+    console.log(chalk.bold("\nStep 6/7: Run ray lint --fix"));
+    const spinner6 = ora("Running Raycast lint...").start();
 
     const lintResult = runCommand("npx ray lint --fix", projectPath);
 
-    spinner5.succeed(chalk.green("Lint completed"));
+    spinner6.succeed(chalk.green("Lint completed"));
     if (lintResult.output) {
         console.log(chalk.gray(lintResult.output));
     }
@@ -185,14 +215,14 @@ async function main() {
         console.log(chalk.yellow(lintResult.error));
     }
 
-    // Step 6: Run npm run build
-    console.log(chalk.bold("\nStep 6/6: Run npm run build"));
-    const spinner6 = ora("Building project...").start();
+    // Step 7: Run npm run build
+    console.log(chalk.bold("\nStep 7/7: Run npm run build"));
+    const spinner7 = ora("Building project...").start();
 
     const buildResult = runCommand("npm run build", projectPath);
 
     if (!buildResult.success) {
-        spinner6.fail(chalk.red("Build failed"));
+        spinner7.fail(chalk.red("Build failed"));
         console.log(chalk.red(buildResult.error));
         if (buildResult.output) {
             console.log(chalk.gray(buildResult.output));
@@ -200,7 +230,7 @@ async function main() {
         process.exit(1);
     }
 
-    spinner6.succeed(chalk.green("Build successful"));
+    spinner7.succeed(chalk.green("Build successful"));
     if (buildResult.output) {
         console.log(chalk.gray(buildResult.output));
     }
@@ -210,7 +240,7 @@ async function main() {
     console.log(chalk.cyan("Next steps:"));
     console.log(
         chalk.white(
-            "1. Verify that step 5 (lint) and step 6 (build) passed successfully, if not, fix the errors and run the tool again",
+            "1. Verify that step 6 (lint) and step 7 (build) passed successfully, if not, fix the errors and run the tool again",
         ),
     );
     console.log(

@@ -12,6 +12,11 @@ const SHORTCUT_PATTERN =
 const MAC_SPECIFIC_MODIFIERS = ["cmd", "opt"];
 const SHORTCUT_FILE_EXTENSIONS = [".tsx", ".jsx"] as const;
 
+interface ShortcutMatchWithRange extends ShortcutMatch {
+    start: number;
+    end: number;
+}
+
 function convertModifierToWindows(modifier: string): string {
     switch (modifier) {
         case "cmd":
@@ -126,12 +131,12 @@ function isInJsxTagContext(content: string, index: number): boolean {
 }
 
 function findShortcutsInFile(filePath: string): {
-    matches: ShortcutMatch[];
+    matches: ShortcutMatchWithRange[];
     readFailed: boolean;
 } {
     try {
         const content = fs.readFileSync(filePath, "utf-8");
-        const matches: ShortcutMatch[] = [];
+        const matches: ShortcutMatchWithRange[] = [];
 
         let match: RegExpExecArray | null;
         const regex = new RegExp(SHORTCUT_PATTERN.source, "g");
@@ -167,6 +172,8 @@ function findShortcutsInFile(filePath: string): {
                     modifiers,
                     key,
                     lineNumber,
+                    start: match.index,
+                    end: match.index + fullMatch.length,
                 });
             }
         }
@@ -193,17 +200,24 @@ function updateShortcutsInFile(filePath: string): {
             return { updated: false, changes: [] };
         }
 
-        for (const match of matches) {
+        const sortedMatches = [...matches].sort((a, b) => b.start - a.start);
+        for (const match of sortedMatches) {
             const replacement = generateCrossPlatformShortcut(
                 match.modifiers,
                 match.key,
             );
-            content = content.replace(match.original, replacement);
+            content =
+                content.slice(0, match.start) +
+                replacement +
+                content.slice(match.end);
         }
 
         fs.writeFileSync(filePath, content, "utf-8");
 
-        return { updated: true, changes: matches };
+        return {
+            updated: true,
+            changes: matches.map(({ start, end, ...rest }) => rest),
+        };
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : String(error);
